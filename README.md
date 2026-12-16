@@ -1,0 +1,151 @@
+# Zoom-in-Net for Diabetic Retinopathy Grading
+
+This PyTorch implementation of [Zoom-in-Net](https://arxiv.org/abs/1706.04372) predicts a diabetic retinopathy (DR) grade for each eye. It combines information from both eyes with a closer look at up to four regions per fundus image.
+
+## Contents
+
+- [Environment setup](#environment-setup)
+- [Preparing the retinal images](#preparing-the-retinal-images)
+- [Architecture](#architecture) · [Crop examples](#crop-examples)
+- [Training and evaluation](#training-and-evaluation)
+- [Results](#results) · [EyePACS](#eyepacs-grading) · [Messidor](#messidor-classification)
+- [Original paper](#original-paper)
+
+## Environment setup
+
+Run the commands from the repository root in a Python virtual environment. Install the dependencies and inspect the training options.
+
+```bash
+python -m pip install torch torchvision timm numpy pandas Pillow scikit-learn matplotlib joblib xlrd openpyxl
+python train.py --stage mnet --help
+```
+
+## Preparing the retinal images
+
+EyePACS provides the paired images for training Zoom-in-Net. Messidor lets us evaluate the trained network on images from a different collection.
+
+| Image collection                                                                             | Role in the experiments                                                | Local image paths |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------- |
+| [EyePACS on Kaggle](https://www.kaggle.com/competitions/diabetic-retinopathy-detection/data) | Grading DR from 0 to 4 and training the normal vs. abnormal SVM        | `train/`, `test/` |
+| [Original Messidor on ADCIS](https://www.adcis.net/en/third-party/messidor/)                 | Evaluating referable DR and distinguishing normal from abnormal images | `Messidor/`       |
+
+### EyePACS labels and splits
+
+Sign in to Kaggle and review the [Diabetic Retinopathy Detection competition rules](https://www.kaggle.com/competitions/diabetic-retinopathy-detection/rules) before downloading the archives. Extract the original photographs into the folders above. Keep both CSV files at the repository root.
+
+- `trainLabels.csv` provides grades for 35,126 training images.
+- `retinopathy_solution.csv` identifies the split for each image in `test/`. The code reads the `Usage` column to select 10,906 public images for validation and 42,670 private images for testing.
+
+### Messidor images and annotations
+
+Complete the request form on the [ADCIS Messidor page](https://www.adcis.net/en/third-party/messidor/) to receive a download link. Extract the 12 subsets under `Messidor/`. The loader searches the subfolders for 1,200 TIFF images and 12 Excel workbooks, then matches each image to its grade by filename.
+
+The loader keeps the original grades by default. Pass `--correct-grades` to apply the four corrections published by ADCIS.
+
+*Messidor data kindly provided by the [Messidor program partners](https://www.adcis.net/en/third-party/messidor/).*
+
+**Check the data before training**
+
+```bash
+python train.py --stage mnet --check-split
+python messidor.py --mode check
+```
+
+## Architecture
+
+
+
+*Zoom-in-Net overview from [Wang et al. (2017)](https://arxiv.org/abs/1706.04372).*
+
+### M-Net · Whole-image grading
+
+Inception-ResNet-v2 processes each 492 × 492 fundus image. A 1 × 1 convolution projects the backbone output to 1,024 channels on a 14 × 14 grid. Global average pooling produces one vector per eye. The classifier receives both vectors, with the target eye first and the fellow eye second.
+
+### A-Net · Spatial attention
+
+
+
+A-Net learns a score map and an attention map for each of the five grades using image-level labels. Spatial softmax normalizes attention within each grade. Multiplying the two maps gives the gated responses used for grading and crop selection.
+
+### C-Net · High-resolution crops
+
+
+
+For every eye, the algorithm searches the gated maps for grades 1–4 and selects up to four positive peaks. After each selection, it suppresses a 200 × 200 neighborhood on the 492 × 492 grid. This reduces repeated selections, although crops can still overlap.
+
+C-Net extracts 384 × 384 patches from a 1,230 × 1,230 image. Inception-v3 encodes each patch. Max pooling across patches produces a feature vector that the classifier combines with M-Net’s paired-eye features.
+
+### Crop examples
+
+
+
+Each row shows the selected regions on the full image followed by their high-resolution crops. The boxes show where the model looked. These examples have no expert lesion annotations.
+
+**Example folders** · [14319](images/14319/) · [17265](images/17265/) · [21435](images/21435/) · [35639](images/35639/)
+
+## Training and evaluation
+
+The commands below assume that `train_492/` and `val_492/` contain the border-cropped 492 × 492 EyePACS images with their original image IDs. Keep the full-resolution files for crop extraction.
+
+**1. Train M-Net and A-Net, then cache the crops.** A-Net learns from frozen M-Net features. The two trained networks select crop locations once so C-Net can reuse them across epochs.
+
+```bash
+python train.py --stage mnet --train-dir train_492 --test-dir val_492
+python train.py --stage anet --train-dir train_492 --test-dir val_492
+python crops.py
+```
+
+**2. Run the three training configurations.** Each command starts a separate experiment with the cached crops.
+
+```bash
+python train.py --stage cnet
+python train.py --stage joint
+python train.py --stage joint --anet-scale 0.1
+```
+
+The first command trains only C-Net. The next two fine-tune all three networks with different weights on A-Net’s scores. Training uses class-weighted cross-entropy and SGD with momentum.
+
+**3. Evaluate on Messidor.** With the M-Net, A-Net and equal-weight joint checkpoints available, run the baseline for both tasks.
+
+```bash
+python messidor.py --mode all
+```
+
+The script saves features, predictions and evaluation plots under `outputs/messidor/`. The separate SVM tuning script reuses the cached features to evaluate 24 combinations of C and gamma and select a decision threshold from validation scores.
+
+## Results
+
+These scores are from this implementation.
+
+### EyePACS grading
+
+Quadratic weighted kappa (QWK) measures agreement with the reference grades. The Kaggle public split served as validation and the private split as the test set.
+
+| Configuration           | Validation QWK |   Test QWK |
+| ----------------------- | -------------: | ---------: |
+| M-Net                   |         0.7816 |     0.7722 |
+| M-Net + A-Net           |         0.7743 |     0.7677 |
+| Separate C-Net training |         0.7761 |     0.7688 |
+| Joint fine-tuning       |         0.7753 |     0.7708 |
+| Weighted training       |         0.7770 |     0.7718 |
+| Weighted inference      |     **0.7818** | **0.7737** |
+
+Weighted training scales A-Net’s logits by 0.1 during both training and inference. Weighted inference applies that factor only at evaluation using the ordinary joint checkpoint.
+
+### Messidor classification
+
+The frozen EyePACS model produces five class probabilities per image. For Messidor, the same photograph fills both eye inputs. An RBF-kernel SVM uses the five probabilities as features.
+
+| Task                        | SVM      |   AUC | Accuracy |
+| --------------------------- | -------- | ----: | -------: |
+| Referable vs. non-referable | Baseline | 0.886 |    0.875 |
+| Referable vs. non-referable | Tuned    | 0.893 |    0.875 |
+| Normal vs. abnormal         | Baseline | 0.788 |    0.792 |
+| Normal vs. abnormal         | Tuned    | 0.794 |    0.792 |
+
+- **Referable DR** compares grades 2–3 with grades 0–1 using 10 outer folds and 5 inner folds for tuning. Each of the 13 documented duplicate pairs stays together during splitting.
+- **Normal vs. abnormal** compares grade 0 with grades 1–3. The SVM is tuned and trained on EyePACS and tested on all 1,200 Messidor images.
+
+## Original paper
+
+Zhe Wang, Yanxin Yin, Jianping Shi, Wei Fang, Hongsheng Li and Xiaogang Wang. [Zoom-in-Net: Deep Mining Lesions for Diabetic Retinopathy Detection](https://arxiv.org/abs/1706.04372). MICCAI, 2017.
