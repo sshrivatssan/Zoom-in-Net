@@ -77,11 +77,35 @@ C-Net extracts 384 × 384 patches from a 1,230 × 1,230 image. Inception-v3 enco
 
 ### Crop examples
 
-![Selected regions and corresponding high-resolution crops](images/crop_grid.webp)
+Each row shows one EyePACS image with the selected regions outlined, followed by the four patches passed to C-Net. The boxes are model selections, not clinical annotations.
 
-Each row shows the selected regions on the full image followed by their high-resolution crops. The boxes show where the model looked. These examples have no expert lesion annotations.
+| Eye · Grade | Overlay | Crop 1 | Crop 2 | Crop 3 | Crop 4 |
+|---|:---:|:---:|:---:|:---:|:---:|
+| [21435](images/21435/)<br>Left · 3 | ![21435 overlay](images/21435/21435_left_grade3_overlay.png) | ![21435 crop 1](images/21435/21435_left_grade3_crop_1.jpeg) | ![21435 crop 2](images/21435/21435_left_grade3_crop_2.jpeg) | ![21435 crop 3](images/21435/21435_left_grade3_crop_3.jpeg) | ![21435 crop 4](images/21435/21435_left_grade3_crop_4.jpeg) |
+| [14319](images/14319/)<br>Left · 4 | ![14319 overlay](images/14319/14319_left_grade4_overlay.png) | ![14319 crop 1](images/14319/14319_left_grade4_crop_1.jpeg) | ![14319 crop 2](images/14319/14319_left_grade4_crop_2.jpeg) | ![14319 crop 3](images/14319/14319_left_grade4_crop_3.jpeg) | ![14319 crop 4](images/14319/14319_left_grade4_crop_4.jpeg) |
+| [17265](images/17265/)<br>Right · 4 | ![17265 overlay](images/17265/17265_right_grade4_overlay.png) | ![17265 crop 1](images/17265/17265_right_grade4_crop_1.jpeg) | ![17265 crop 2](images/17265/17265_right_grade4_crop_2.jpeg) | ![17265 crop 3](images/17265/17265_right_grade4_crop_3.jpeg) | ![17265 crop 4](images/17265/17265_right_grade4_crop_4.jpeg) |
+| [35639](images/35639/)<br>Left · 4 | ![35639 overlay](images/35639/35639_left_grade4_overlay.png) | ![35639 crop 1](images/35639/35639_left_grade4_crop_1.jpeg) | ![35639 crop 2](images/35639/35639_left_grade4_crop_2.jpeg) | ![35639 crop 3](images/35639/35639_left_grade4_crop_3.jpeg) | ![35639 crop 4](images/35639/35639_left_grade4_crop_4.jpeg) |
 
-**Example folders** · [14319](images/14319/) · [17265](images/17265/) · [21435](images/21435/) · [35639](images/35639/)
+<details>
+<summary>View score, attention and gated maps for all four examples</summary>
+
+**21435 · Left eye · Grade 3**
+
+![21435 score, attention and gated maps](images/21435/21435_left_grade3_maps.png)
+
+**14319 · Left eye · Grade 4**
+
+![14319 score, attention and gated maps](images/14319/14319_left_grade4_maps.png)
+
+**17265 · Right eye · Grade 4**
+
+![17265 score, attention and gated maps](images/17265/17265_right_grade4_maps.png)
+
+**35639 · Left eye · Grade 4**
+
+![35639 score, attention and gated maps](images/35639/35639_left_grade4_maps.png)
+
+</details>
 
 ## Training and evaluation
 
@@ -157,4 +181,5 @@ The frozen EyePACS model produces five class probabilities per image. For Messid
 ## Original paper
 
 Zhe Wang, Yanxin Yin, Jianping Shi, Wei Fang, Hongsheng Li and Xiaogang Wang. [Zoom-in-Net: Deep Mining Lesions for Diabetic Retinopathy Detection](https://arxiv.org/abs/1706.04372). MICCAI, 2017.
+
 
