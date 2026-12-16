@@ -16,8 +16,8 @@ This PyTorch implementation of [Zoom-in-Net](https://arxiv.org/abs/1706.04372) p
 Run the commands from the repository root in a Python virtual environment. Install the dependencies and inspect the training options.
 
 ```bash
-python -m pip install torch torchvision timm numpy pandas Pillow scikit-learn matplotlib joblib xlrd openpyxl
-python train.py --stage mnet --help
+python -m pip install -r requirements.txt
+python src/train.py --stage mnet --help
 ```
 
 ## Preparing the retinal images
@@ -47,13 +47,13 @@ The loader keeps the original grades by default. Pass `--correct-grades` to appl
 **Check the data before training**
 
 ```bash
-python train.py --stage mnet --check-split
-python messidor.py --mode check
+python src/train.py --stage mnet --check-split
+python src/messidor.py --mode check
 ```
 
 ## Architecture
 
-
+![Zoom-in-Net architecture](images/Architecture.jpg)
 
 *Zoom-in-Net overview from [Wang et al. (2017)](https://arxiv.org/abs/1706.04372).*
 
@@ -63,13 +63,13 @@ Inception-ResNet-v2 processes each 492 × 492 fundus image. A 1 × 1 convolution
 
 ### A-Net · Spatial attention
 
-
+![A-Net spatial attention branch](images/A_Net.jpg)
 
 A-Net learns a score map and an attention map for each of the five grades using image-level labels. Spatial softmax normalizes attention within each grade. Multiplying the two maps gives the gated responses used for grading and crop selection.
 
 ### C-Net · High-resolution crops
 
-
+![Gated maps and selected retinal regions](images/C_Net.jpg)
 
 For every eye, the algorithm searches the gated maps for grades 1–4 and selects up to four positive peaks. After each selection, it suppresses a 200 × 200 neighborhood on the 492 × 492 grid. This reduces repeated selections, although crops can still overlap.
 
@@ -77,7 +77,7 @@ C-Net extracts 384 × 384 patches from a 1,230 × 1,230 image. Inception-v3 enco
 
 ### Crop examples
 
-
+![Selected regions and corresponding high-resolution crops](images/crop_grid.webp)
 
 Each row shows the selected regions on the full image followed by their high-resolution crops. The boxes show where the model looked. These examples have no expert lesion annotations.
 
@@ -90,28 +90,36 @@ The commands below assume that `train_492/` and `val_492/` contain the border-cr
 **1. Train M-Net and A-Net, then cache the crops.** A-Net learns from frozen M-Net features. The two trained networks select crop locations once so C-Net can reuse them across epochs.
 
 ```bash
-python train.py --stage mnet --train-dir train_492 --test-dir val_492
-python train.py --stage anet --train-dir train_492 --test-dir val_492
-python crops.py
+python src/train.py --stage mnet --train-dir train_492 --test-dir val_492
+python src/train.py --stage anet --train-dir train_492 --test-dir val_492
+python src/crops.py
 ```
 
 **2. Run the three training configurations.** Each command starts a separate experiment with the cached crops.
 
 ```bash
-python train.py --stage cnet
-python train.py --stage joint
-python train.py --stage joint --anet-scale 0.1
+python src/train.py --stage cnet
+python src/train.py --stage joint
+python src/train.py --stage joint --anet-scale 0.1
 ```
 
 The first command trains only C-Net. The next two fine-tune all three networks with different weights on A-Net’s scores. Training uses class-weighted cross-entropy and SGD with momentum.
 
-**3. Evaluate on Messidor.** With the M-Net, A-Net and equal-weight joint checkpoints available, run the baseline for both tasks.
+**3. Evaluate on EyePACS.** Once all five checkpoints are available, compare the six configurations on the public and private splits. Both commands read the original images from `test/`.
 
 ```bash
-python messidor.py --mode all
+python src/evaluate.py --split public
+python src/evaluate.py --split private
 ```
 
-The script saves features, predictions and evaluation plots under `outputs/messidor/`. The separate SVM tuning script reuses the cached features to evaluate 24 combinations of C and gamma and select a decision threshold from validation scores.
+**4. Evaluate on Messidor.** With the M-Net, A-Net and equal-weight joint checkpoints available, run the baseline and tune the SVM for both tasks.
+
+```bash
+python src/messidor.py --mode all
+python src/tune.py --mode all
+```
+
+The first command saves features, predictions and evaluation plots under `outputs/messidor/`. The second command reuses the cached features to evaluate 24 combinations of C and gamma and select a decision threshold from validation scores.
 
 ## Results
 
@@ -149,3 +157,4 @@ The frozen EyePACS model produces five class probabilities per image. For Messid
 ## Original paper
 
 Zhe Wang, Yanxin Yin, Jianping Shi, Wei Fang, Hongsheng Li and Xiaogang Wang. [Zoom-in-Net: Deep Mining Lesions for Diabetic Retinopathy Detection](https://arxiv.org/abs/1706.04372). MICCAI, 2017.
+

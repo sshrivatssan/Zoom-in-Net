@@ -1,3 +1,4 @@
+# Python and environment files
 __pycache__/
 *.py[cod]
 .venv/
@@ -5,6 +6,8 @@ __pycache__/
 .ruff_cache/
 .vscode/
 .idea/
+
+# Datasets and generated outputs
 outputs/
 train/
 test/
@@ -13,10 +16,13 @@ test_492/
 val_492/
 [Mm]essidor/
 data/
-trainLabels.csv/
+
+# Model checkpoints
 *.pt
 *.pth
 *.ckpt
+
+# Archives and data files
 *.zip*
 *.csv
 *.xls*
@@ -24,7 +30,17 @@ trainLabels.csv/
 *.db
 *.npy
 *.npz
+
+# Image files
 *.jpeg
 *.jpg
 *.png
+*.webp
 *.tif*
+
+# Allow README figures
+!images/
+!images/**/*.jpg
+!images/**/*.jpeg
+!images/**/*.png
+!images/**/*.webp
