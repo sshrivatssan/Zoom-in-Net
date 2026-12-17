@@ -7,7 +7,7 @@ This PyTorch implementation of [Zoom-in-Net](https://arxiv.org/abs/1706.04372) p
 - [Environment setup](#environment-setup)
 - [Preparing the retinal images](#preparing-the-retinal-images)
 - [Architecture](#architecture) · [Crop examples](#crop-examples)
-- [Training and evaluation](#training-and-evaluation)
+- [Training and evaluation](#training-and-evaluation) · [Ensemble](#three-model-ensemble)
 - [Results](#results) · [EyePACS](#eyepacs-grading) · [Messidor](#messidor-classification)
 - [Original paper](#original-paper)
 
@@ -145,6 +145,26 @@ python src/tune.py --mode all
 
 The first command saves features, predictions and evaluation plots under `outputs/messidor/`. The second command reuses the cached features to evaluate 24 combinations of C and gamma and select a decision threshold from validation scores.
 
+### Three-model ensemble
+
+[`src/ensemble.py`](src/ensemble.py) reuses the seed 42 checkpoints and crop cache from the earlier stages. It trains two additional models independently with seeds 123 and 2026. Each new model uses 10 M-Net epochs, 10 A-Net epochs and 3 joint fine-tuning epochs, with its own crop selections.
+
+Run `check` to verify the data and seed 42 files. Use `run` to start or resume training. Once both models finish, the script evaluates the ensemble on the public split.
+
+```bash
+python src/ensemble.py check
+python src/ensemble.py run
+```
+
+With all three models trained, evaluate either split without retraining.
+
+```bash
+python src/ensemble.py public
+python src/ensemble.py private
+```
+
+The script saves per-image predictions and QWK scores under `outputs/independent_ensemble/`. If you already have crops elsewhere, pass the same `--crop-root` path to each command. See `python src/ensemble.py --help` for checkpoint and cache options.
+
 ## Results
 
 These scores are from this implementation.
@@ -160,9 +180,23 @@ Quadratic weighted kappa (QWK) measures agreement with the reference grades. The
 | Separate C-Net training |         0.7761 |     0.7688 |
 | Joint fine-tuning       |         0.7753 |     0.7708 |
 | Weighted training       |         0.7770 |     0.7718 |
-| Weighted inference      |     **0.7818** | **0.7737** |
+| Weighted inference      |         0.7818 | **0.7737** |
+| Three-model ensemble    |     **0.7846** |          — |
 
 Weighted training scales A-Net’s logits by 0.1 during both training and inference. Weighted inference applies that factor only at evaluation using the ordinary joint checkpoint.
+
+#### Ensemble results
+
+Each model computes five grade probabilities using `softmax(M + 0.1 × A + C)`. For each eye, the ensemble averages the three probability vectors and predicts the grade with the highest mean probability.
+
+| Model | Validation QWK |
+| --- | ---: |
+| Seed 42 | 0.7818 |
+| Seed 123 | 0.7726 |
+| Seed 2026 | 0.7786 |
+| **Ensemble** | **0.7846** |
+
+The ensemble improved validation QWK by 0.0028 over the best individual model. The dash indicates that the private test score for the ensemble has yet to be reported.
 
 ### Messidor classification
 
